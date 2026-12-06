@@ -1,0 +1,30 @@
+# ci-adapter: the Radicle CI broker adapter that runs a repository's CI as an ephemeral, hardened Kubernetes Job (ADR-0017). Rust, 0BSD.
+[package]
+name = "ci-adapter"
+version = "0.0.1"
+edition = "2024"
+license = "0BSD"
+description = "Radicle CI broker adapter: classifies who asked for a run (delegate, stranger, approved stranger) and runs it as an ephemeral hardened Kubernetes Job."
+repository = "https://github.com/meddleware-org/ci-adapter"
+rust-version = "1.88"
+
+# The library holds every decision (so every decision is unit-tested); the binary only reads the broker's line and prints its answers.
+[lib]
+name = "ci_adapter"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ci-adapter"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+serde_yaml_ng = "0.10.0"
+thiserror = "2.0.21"
+
+[profile.release]
+# A small static binary: nothing here is performance-sensitive.
+opt-level = "s"
+lto = true
+strip = true
