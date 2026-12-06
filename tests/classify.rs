@@ -1,5 +1,6 @@
 //! The trust policy (D159) as a table: who may run what, in which tier. Every row is a sentence of the policy.
 
+/// Shared fixtures: the request builders and the approvals stub.
 mod common;
 use ci_adapter::classify::{Decision, Lane, Tier, approval_label, classify};
 use common::*;
@@ -18,6 +19,7 @@ fn is_skip(d: &Decision) -> bool {
     matches!(d, Decision::Skip(_))
 }
 
+/// A delegate's push runs in the trusted tier.
 #[test]
 fn a_delegates_push_runs_trusted() {
     assert_eq!(
@@ -26,6 +28,7 @@ fn a_delegates_push_runs_trusted() {
     );
 }
 
+/// A delegate's patch runs in the trusted tier.
 #[test]
 fn a_delegates_patch_runs_trusted() {
     assert_eq!(
@@ -34,6 +37,7 @@ fn a_delegates_patch_runs_trusted() {
     );
 }
 
+/// A delegate's tag starts the release lane; the adapter starts no job for it.
 #[test]
 fn a_delegates_tag_goes_to_the_release_lane_not_to_ci() {
     assert_eq!(
@@ -42,6 +46,7 @@ fn a_delegates_tag_goes_to_the_release_lane_not_to_ci() {
     );
 }
 
+/// A stranger's push or tag never runs, whatever it carries.
 #[test]
 fn a_strangers_push_and_tag_never_run() {
     assert!(is_skip(&classify(
@@ -54,6 +59,7 @@ fn a_strangers_push_and_tag_never_run() {
     )));
 }
 
+/// An unapproved stranger's patch is skipped, and the reason names the label a delegate applies.
 #[test]
 fn an_unapproved_strangers_patch_waits_and_says_how_to_approve_it() {
     match classify(&patch(STRANGER, &[]), &AppliedBy(vec![])) {
@@ -62,6 +68,7 @@ fn an_unapproved_strangers_patch_waits_and_says_how_to_approve_it() {
     }
 }
 
+/// A patch whose exact commit a delegate approved runs, and only in the sandbox tier.
 #[test]
 fn a_patch_approved_by_a_delegate_runs_sandboxed() {
     let label = approval_label(COMMIT);
@@ -71,6 +78,7 @@ fn a_patch_approved_by_a_delegate_runs_sandboxed() {
     );
 }
 
+/// A self-applied approval label is ignored: only a delegate's counts.
 #[test]
 fn a_label_the_stranger_applied_to_their_own_patch_counts_for_nothing() {
     let label = approval_label(COMMIT);
@@ -80,6 +88,7 @@ fn a_label_the_stranger_applied_to_their_own_patch_counts_for_nothing() {
     )));
 }
 
+/// An approval names one commit; a new revision needs a new approval.
 #[test]
 fn an_approval_of_another_commit_does_not_carry_over() {
     let other = approval_label("ffffffffffffffffffffffffffffffffffffffff");
@@ -89,6 +98,7 @@ fn an_approval_of_another_commit_does_not_carry_over() {
     )));
 }
 
+/// A label whose applier cannot be found is not an approval.
 #[test]
 fn a_label_with_no_known_applier_counts_for_nothing() {
     let label = approval_label(COMMIT);
@@ -98,6 +108,7 @@ fn a_label_with_no_known_applier_counts_for_nothing() {
     )));
 }
 
+/// A private repository never runs on this path, even for a delegate (Radicle's transport is not safe for private data).
 #[test]
 fn a_private_repository_never_runs_even_for_a_delegate() {
     assert!(is_skip(&classify(
@@ -106,6 +117,7 @@ fn a_private_repository_never_runs_even_for_a_delegate() {
     )));
 }
 
+/// An event type the adapter does not know is refused, not guessed at.
 #[test]
 fn an_unknown_event_type_never_runs() {
     assert!(is_skip(&classify(
@@ -114,6 +126,7 @@ fn an_unknown_event_type_never_runs() {
     )));
 }
 
+/// A request that lacks an author or a commit is refused.
 #[test]
 fn a_request_without_an_author_or_commit_never_runs() {
     let line = r#"{"request":"trigger","event_type":"push","repository":{"id":"rad:z3test","delegates":["did:key:z6MkDelegate"]}}"#;
@@ -121,6 +134,7 @@ fn a_request_without_an_author_or_commit_never_runs() {
     assert!(is_skip(&classify(&req, &AppliedBy(vec![]))));
 }
 
+/// A commit that is not hexadecimal never reaches a shell or a Job.
 #[test]
 fn a_commit_that_is_not_hexadecimal_never_runs() {
     let line = r#"{"request":"trigger","event_type":"push","repository":{"id":"rad:z3test","delegates":["did:key:z6MkDelegate"]},"pusher":{"id":"did:key:z6MkDelegate"},"after":"main; rm -rf /"}"#;
@@ -128,6 +142,7 @@ fn a_commit_that_is_not_hexadecimal_never_runs() {
     assert!(is_skip(&classify(&req, &AppliedBy(vec![]))));
 }
 
+/// Only the identifier decides who a pusher is; a display alias that looks like a delegate's is ignored.
 #[test]
 fn the_pushers_alias_is_never_trusted() {
     let line = format!(

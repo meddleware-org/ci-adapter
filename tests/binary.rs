@@ -10,6 +10,7 @@ const PUSH: &str = r#"{"request":"trigger","version":1,"event_type":"push","repo
 
 /// A scratch directory with the adapter config and a ci.yaml; returns (dir, config path, ci.yaml path).
 fn scratch() -> (std::path::PathBuf, String, String) {
+    // A name unique to this process and instant, so tests running in parallel never share a directory.
     let dir = std::env::temp_dir().join(format!(
         "ci-adapter-test-{}-{}",
         std::process::id(),
@@ -19,8 +20,10 @@ fn scratch() -> (std::path::PathBuf, String, String) {
             .as_nanos()
     ));
     std::fs::create_dir_all(&dir).unwrap();
+    // The operator's configuration: one allowed image, everything else defaulted.
     let cfg = dir.join("config.yaml");
     std::fs::write(&cfg, format!("allowed_images: [\"{IMAGE}\"]\n")).unwrap();
+    // The repository's run spec, standing in for `.radicle/ci.yaml` read from the commit.
     let ci = dir.join("ci.yaml");
     std::fs::write(&ci, format!("jobs:\n  - name: test\n    image: {IMAGE}\n    run: [\"echo hi\"]\n    resources: small\n")).unwrap();
     (
@@ -32,6 +35,7 @@ fn scratch() -> (std::path::PathBuf, String, String) {
 
 /// Run the binary with `args`, the request on stdin and the two environment files; returns (stdout, stderr, exit code).
 fn run(args: &[&str], request: &str, cfg: &str, ci: &str) -> (String, String, i32) {
+    // The real executable, started the way the broker starts it: no arguments, all pipes, the settings in the environment.
     let mut child = Command::new(env!("CARGO_BIN_EXE_ci-adapter"))
         .args(args)
         .env("CI_ADAPTER_CONFIG", cfg)
@@ -41,6 +45,7 @@ fn run(args: &[&str], request: &str, cfg: &str, ci: &str) -> (String, String, i3
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    // The broker writes its one line and closes the pipe; dropping the handle here does the same.
     child
         .stdin
         .take()
@@ -55,6 +60,7 @@ fn run(args: &[&str], request: &str, cfg: &str, ci: &str) -> (String, String, i3
     )
 }
 
+/// `--print-jobs` renders the Job without touching a cluster.
 #[test]
 fn print_jobs_shows_the_job_that_would_run() {
     let (dir, cfg, ci) = scratch();
@@ -70,6 +76,7 @@ fn print_jobs_shows_the_job_that_would_run() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// A refused run still answers with `triggered` then `finished: failure`, and the reason goes to standard error only.
 #[test]
 fn a_strangers_push_answers_the_broker_with_exactly_two_lines_and_a_reason_on_stderr() {
     let (dir, cfg, ci) = scratch();
@@ -87,6 +94,7 @@ fn a_strangers_push_answers_the_broker_with_exactly_two_lines_and_a_reason_on_st
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// Every line on standard output parses as a broker response.
 #[test]
 fn nothing_but_responses_ever_reaches_standard_output() {
     let (dir, cfg, ci) = scratch();
@@ -105,6 +113,7 @@ fn nothing_but_responses_ever_reaches_standard_output() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// Without a configuration file the broker still gets a `failure` answer.
 #[test]
 fn a_missing_configuration_is_a_failure_answer_not_a_crash() {
     let (stdout, _, code) = run(
@@ -117,6 +126,7 @@ fn a_missing_configuration_is_a_failure_answer_not_a_crash() {
     assert!(stdout.contains("\"result\":\"failure\""));
 }
 
+/// An unknown flag exits with status 2 and a usage message.
 #[test]
 fn a_bad_flag_is_a_usage_error() {
     let (dir, cfg, ci) = scratch();

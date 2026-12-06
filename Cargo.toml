@@ -1,4 +1,5 @@
 # ci-adapter: the Radicle CI broker adapter that runs a repository's CI as an ephemeral, hardened Kubernetes Job (ADR-0017). Rust, 0BSD.
+# The crate's identity. `rust-version` is the oldest toolchain CI is expected to build with.
 [package]
 name = "ci-adapter"
 version = "0.0.1"
@@ -13,14 +14,19 @@ rust-version = "1.88"
 name = "ci_adapter"
 path = "src/lib.rs"
 
+# The binary the broker starts, once per trigger.
 [[bin]]
 name = "ci-adapter"
 path = "src/main.rs"
 
 [dependencies]
+# Request and spec types (derive only).
 serde = { version = "1.0.229", features = ["derive"] }
+# The broker's JSON lines and the rendered Job.
 serde_json = "1.0.154"
+# `.radicle/ci.yaml` and the operator's configuration (a maintained fork: serde_yaml is archived).
 serde_yaml_ng = "0.10.0"
+# Error types with messages that never repeat the input.
 thiserror = "2.0.21"
 
 [profile.release]

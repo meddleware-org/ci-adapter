@@ -26,12 +26,15 @@ pub struct Config {
     pub info_base_url: Option<String>,
 }
 
+/// The namespace for a delegate's jobs unless the operator names another (ADR-0017).
 fn default_jobs_namespace() -> String {
     "ci-jobs".into()
 }
+/// The namespace for approved foreign code unless the operator names another.
 fn default_sandbox_namespace() -> String {
     "ci-sandbox".into()
 }
+/// The VM-grade runtime class for sandboxed jobs (Kata Containers; D159).
 fn default_runtime_class() -> String {
     "kata".into()
 }

@@ -20,6 +20,7 @@ use std::io::{Read, Write};
 struct NoApprovals;
 
 impl Approvals for NoApprovals {
+    /// No approvals source is wired in yet: nobody has approved anything, so every stranger's patch waits (FU-0253 builds the real one).
     fn label_appliers(&self, _patch_id: &str, _label: &str) -> Vec<String> {
         Vec::new()
     }
@@ -32,7 +33,9 @@ fn answer_skip(out: &mut impl Write, reason: &str) {
     let _ = out.write_all(Response::finished(false).to_line().as_bytes());
 }
 
+/// Read one request, decide, and answer the broker; nothing but responses ever reaches standard output.
 fn main() {
+    // The only flag is `--print-jobs`; anything else is a mistake by whoever configured the broker, so it stops before reading anything.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let print_jobs = match args.as_slice() {
         [] => false,
@@ -44,9 +47,11 @@ fn main() {
             std::process::exit(2);
         }
     };
+    // The broker sends exactly one line; reading to the end also covers a broker that forgets the newline.
     let mut line = String::new();
     let _ = std::io::stdin().read_to_string(&mut line);
     let mut out = std::io::stdout();
+    // Without a readable, valid configuration there is no allow-list, so nothing may run: answer with a failure, never a crash.
     let config_path = std::env::var("CI_ADAPTER_CONFIG").unwrap_or_default();
     let config = match std::fs::read_to_string(&config_path)
         .map_err(|e| format!("cannot read CI_ADAPTER_CONFIG: {e}"))
@@ -55,20 +60,24 @@ fn main() {
         Ok(c) => c,
         Err(e) => return answer_skip(&mut out, &e),
     };
+    // A line that is not a trigger request is reported as malformed, without repeating it (it may hold data).
     let request = match Request::parse(line.trim()) {
         Ok(r) => r,
         Err(e) => return answer_skip(&mut out, &e.to_string()),
     };
+    // The trust policy (D159) decides before anything else is read or rendered.
     let (tier, lane, commit) = match classify(&request, &NoApprovals) {
         Decision::Run { tier, lane, commit } => (tier, lane, commit),
         Decision::Skip(reason) => return answer_skip(&mut out, &reason),
     };
+    // A delegate's tag is for the release lane (ADR-0017), which has its own, credentialed job; the adapter starts nothing for it.
     if lane == Lane::Release {
         return answer_skip(
             &mut out,
             "a delegate's tag belongs to the release lane, which this adapter does not run",
         );
     }
+    // The run spec comes from the repository, which is the untrusted part: it is parsed only after the decision, and only against the allow-list.
     let spec_text = match std::env::var("CI_ADAPTER_CI_YAML")
         .ok()
         .map(std::fs::read_to_string)
@@ -81,16 +90,20 @@ fn main() {
             );
         }
     };
+    // Parsing refuses an image outside the allow-list, a tag in place of a digest, hostile names and oversized files before any Job exists.
+    // (`return answer_skip(..)` below is the one way out of every refusal, so the broker always gets its two lines.)
     let spec = match RunSpec::parse(&spec_text, &config.allowed_images) {
         Ok(s) => s,
         Err(e) => return answer_skip(&mut out, &e),
     };
+    // Everything the renderer needs besides the job: tier, repository id, commit and the operator's settings.
     let ctx = JobContext {
         tier,
         rid: &request.repository.id,
         commit: &commit,
         config: &config,
     };
+    // Review mode: print each Job as pretty JSON on standard output and stop, answering nobody.
     if print_jobs {
         for job in &spec.jobs {
             println!(
@@ -100,11 +113,13 @@ fn main() {
         }
         return;
     }
+    // Until the cluster mode exists, say what would have run, on standard error only.
     let first = spec
         .jobs
         .first()
         .map(|j| job_name(&commit, &j.name))
         .unwrap_or_default();
+    // Named for the log line only; the tier itself was fixed by the trust policy above.
     let tier_name = if tier == Tier::Sandboxed {
         "sandboxed"
     } else {
@@ -114,6 +129,7 @@ fn main() {
         "ci-adapter: would start {} job(s) in the {tier_name} tier, first {first}: the cluster mode is not built yet",
         spec.jobs.len()
     );
+    // A run that would start a Job finishes as a failure that says so: the broker must never see a success for work that did not happen.
     answer_skip(
         &mut out,
         "the cluster mode (creating Jobs) is built in W3.7 of the plan",

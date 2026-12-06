@@ -13,9 +13,15 @@
 //! The rules (D159 in the workspace's decision log): code from a delegate runs in a hardened pod with no secrets; code from anyone else never runs until
 //! a delegate approves that exact commit, and then runs only in a sandboxed (VM-grade) pod with no network and no secrets; a private repository never runs.
 
+/// Who may run, and in which tier (the trust policy, D159).
 pub mod classify;
+/// The operator's configuration: namespaces, runtime class, the allow-list of images.
 pub mod config;
+/// The broker's request line and what it means.
 pub mod event;
+/// The hardened Kubernetes `Job` that carries out a run.
 pub mod job;
+/// The lines the adapter answers the broker with.
 pub mod response;
+/// The repository's `.radicle/ci.yaml`: what to run, checked against the allow-list.
 pub mod spec;

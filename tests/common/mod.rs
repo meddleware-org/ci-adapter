@@ -37,6 +37,7 @@ pub fn patch(who: &str, labels: &[&str]) -> Request {
 pub struct AppliedBy(pub Vec<&'static str>);
 
 impl Approvals for AppliedBy {
+    /// The people who applied `label` to `_patch_id`, as the test fixture says.
     fn label_appliers(&self, _patch_id: &str, _label: &str) -> Vec<String> {
         self.0.iter().map(|s| s.to_string()).collect()
     }

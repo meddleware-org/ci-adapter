@@ -27,6 +27,7 @@ fn job(res: Resources, net: Network) -> JobSpec {
 
 /// Render for a tier.
 fn render(tier: Tier, res: Resources, net: Network) -> Value {
+    // The same commit and repository every time, so a test differs from another only in what it varies on purpose.
     let cfg = config();
     render_job(
         &JobContext {
@@ -44,6 +45,7 @@ fn pod(v: &Value) -> &Value {
     &v["spec"]["template"]["spec"]
 }
 
+/// The pod has no token, no host namespaces and never restarts.
 #[test]
 fn the_pod_has_no_service_account_token_no_host_access_and_never_restarts() {
     for tier in [Tier::Trusted, Tier::Sandboxed] {
@@ -62,6 +64,7 @@ fn the_pod_has_no_service_account_token_no_host_access_and_never_restarts() {
     }
 }
 
+/// Every container runs non-root with a read-only root filesystem, no privilege escalation and no capabilities.
 #[test]
 fn every_container_is_non_root_read_only_unprivileged_and_drops_every_capability() {
     for tier in [Tier::Trusted, Tier::Sandboxed] {
@@ -88,6 +91,7 @@ fn every_container_is_non_root_read_only_unprivileged_and_drops_every_capability
     }
 }
 
+/// The only volumes are two empty directories: no Secret, ConfigMap or host path.
 #[test]
 fn no_secret_no_configmap_no_hostpath_only_two_empty_directories() {
     let v = render(Tier::Trusted, Resources::Small, Network::Mirrors);
@@ -112,6 +116,7 @@ fn no_secret_no_configmap_no_hostpath_only_two_empty_directories() {
     }
 }
 
+/// The Job has a deadline, no retries and a time-to-live after it finishes.
 #[test]
 fn the_job_is_bounded_in_time_attempts_and_lifetime() {
     for (res, secs) in [
@@ -126,6 +131,7 @@ fn the_job_is_bounded_in_time_attempts_and_lifetime() {
     }
 }
 
+/// Requests and limits follow the resource class, and the priority class sits below production.
 #[test]
 fn resource_limits_follow_the_class_and_the_pod_runs_below_production() {
     let v = render(Tier::Trusted, Resources::Large, Network::None);
@@ -138,6 +144,7 @@ fn resource_limits_follow_the_class_and_the_pod_runs_below_production() {
     assert_eq!(pod(&v)["priorityClassName"], "ci-low");
 }
 
+/// The trusted tier runs in the jobs namespace with the node's default runtime.
 #[test]
 fn the_trusted_tier_runs_in_its_namespace_with_the_default_runtime() {
     let v = render(Tier::Trusted, Resources::Small, Network::Mirrors);
@@ -149,6 +156,7 @@ fn the_trusted_tier_runs_in_its_namespace_with_the_default_runtime() {
     );
 }
 
+/// The sandbox tier has its own namespace, the VM-grade runtime and the no-network label.
 #[test]
 fn the_sandbox_has_its_namespace_a_vm_grade_runtime_and_never_the_network() {
     let v = render(Tier::Sandboxed, Resources::Small, Network::Mirrors);
@@ -162,6 +170,7 @@ fn the_sandbox_has_its_namespace_a_vm_grade_runtime_and_never_the_network() {
     assert_eq!(v["metadata"]["labels"]["ci.meddleware/tier"], "sandboxed");
 }
 
+/// The repository's shell lines run only inside the Job, and the source arrives on standard input.
 #[test]
 fn shell_lines_reach_the_shell_only_inside_the_job_and_the_source_comes_on_stdin() {
     let v = render(Tier::Trusted, Resources::Small, Network::None);
@@ -179,6 +188,7 @@ fn shell_lines_reach_the_shell_only_inside_the_job_and_the_source_comes_on_stdin
     assert_eq!(init["command"][2], "tar -x -C /work");
 }
 
+/// Job names are lower-case DNS labels within the length limit.
 #[test]
 fn names_are_dns_safe_and_short() {
     let n = job_name("0123456789abcdef0123456789abcdef01234567", "test");

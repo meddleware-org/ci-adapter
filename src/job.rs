@@ -45,13 +45,16 @@ pub fn job_name(commit: &str, job: &str) -> String {
 
 /// Render the Job for one job of a run. The result is a Kubernetes `batch/v1` `Job` as JSON, ready for the API.
 pub fn render_job(ctx: &JobContext<'_>, job: &JobSpec) -> Value {
+    // The resource class fixes the CPU and memory limits and how long the Job may run.
     let (cpu, memory, deadline) = limits(job.resources);
+    // Only the sandbox tier differs: its own namespace, the VM-grade runtime and no network.
     let sandboxed = ctx.tier == Tier::Sandboxed;
     let namespace = if sandboxed {
         &ctx.config.sandbox_namespace
     } else {
         &ctx.config.jobs_namespace
     };
+    // The name is stable per commit and job, so a retried trigger finds the same Job rather than making a second.
     let name = job_name(ctx.commit, &job.name);
     // A sandboxed job never has the network, whatever the repository asked for.
     let network = if sandboxed {
@@ -59,7 +62,9 @@ pub fn render_job(ctx: &JobContext<'_>, job: &JobSpec) -> Value {
     } else {
         job.needs_network
     };
+    // `set -eu` makes the first failing line fail the job; the lines themselves come from the repository and run only inside the pod.
     let script = format!("set -eu\n{}\n", job.run.join("\n"));
+    // The pod template. Everything is written out, including the defaults, so a reader sees the whole isolation story in one place.
     let mut pod = json!({
         "automountServiceAccountToken": false,
         "restartPolicy": "Never",
@@ -67,6 +72,7 @@ pub fn render_job(ctx: &JobContext<'_>, job: &JobSpec) -> Value {
         "hostNetwork": false,
         "hostPID": false,
         "hostIPC": false,
+        // Below every production class, so on a one-node cluster the scheduler evicts CI before it evicts a service.
         "priorityClassName": "ci-low",
         "securityContext": {
             "runAsNonRoot": true,
@@ -75,6 +81,7 @@ pub fn render_job(ctx: &JobContext<'_>, job: &JobSpec) -> Value {
             "fsGroup": 65532,
             "seccompProfile": { "type": "RuntimeDefault" }
         },
+        // The source is delivered on standard input by the adapter (see the module comment); the pod has no way to fetch it.
         "initContainers": [{
             "name": "source",
             "image": ctx.config.allowed_images[0],
@@ -84,6 +91,7 @@ pub fn render_job(ctx: &JobContext<'_>, job: &JobSpec) -> Value {
             "securityContext": container_security(),
             "volumeMounts": [{ "name": "work", "mountPath": "/work" }]
         }],
+        // The job itself: the repository's shell lines, in the image the operator allowed by digest.
         "containers": [{
             "name": "job",
             "image": job.image,
@@ -100,14 +108,17 @@ pub fn render_job(ctx: &JobContext<'_>, job: &JobSpec) -> Value {
                 { "name": "tmp", "mountPath": "/tmp" }
             ]
         }],
+        // Scratch space only, size-limited; nothing from the node and nothing from the cluster is mounted.
         "volumes": [
             { "name": "work", "emptyDir": { "sizeLimit": "4Gi" } },
             { "name": "tmp", "emptyDir": { "sizeLimit": "1Gi" } }
         ]
     });
+    // The VM-grade runtime is what contains hostile code: a kernel boundary the container runtime alone does not give.
     if sandboxed {
         pod["runtimeClassName"] = json!(ctx.config.sandbox_runtime_class);
     }
+    // The Job wrapper: no retries, a deadline, and deletion ten minutes after it finishes.
     json!({
         "apiVersion": "batch/v1",
         "kind": "Job",
