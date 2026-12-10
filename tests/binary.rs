@@ -46,12 +46,8 @@ fn run(args: &[&str], request: &str, cfg: &str, ci: &str) -> (String, String, i3
         .spawn()
         .unwrap();
     // The broker writes its one line and closes the pipe; dropping the handle here does the same.
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(request.as_bytes())
-        .unwrap();
+    // A binary that exits at once (a bad flag) never reads its input, so the write may meet a closed pipe: that is not a test failure.
+    let _ = child.stdin.take().unwrap().write_all(request.as_bytes());
     let out = child.wait_with_output().unwrap();
     (
         String::from_utf8_lossy(&out.stdout).into(),
