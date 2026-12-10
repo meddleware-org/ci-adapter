@@ -24,7 +24,7 @@ pub mod event;
 pub mod job;
 /// The lines the adapter answers the broker with.
 pub mod response;
-/// The repository's `.radicle/ci.yaml`: what to run, checked against the allow-list.
 /// Reading the run spec and the file tree from the node's Radicle storage.
 pub mod source;
+/// The repository's `.radicle/ci.yaml`: what to run, checked against the allow-list.
 pub mod spec;

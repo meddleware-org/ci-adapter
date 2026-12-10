@@ -44,6 +44,7 @@ fn answer_done(out: &mut impl Write, ok: bool, note: &str) {
 
 /// Read one request, decide, and answer the broker; nothing but responses ever reaches standard output.
 fn main() {
+    // Everything below reads like the broker's own steps: configuration, request, decision, spec, Job.
     // The only flag is `--print-jobs`; anything else is a mistake by whoever configured the broker, so it stops before reading anything.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let print_jobs = match args.as_slice() {

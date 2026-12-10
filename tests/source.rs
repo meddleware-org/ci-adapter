@@ -29,14 +29,17 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 /// A throwaway repository with two commits: the first has no CI file, the second adds `.radicle/ci.yaml` and a source file. Returns (dir, first, second).
 fn fixture(tag: &str) -> (PathBuf, String, String) {
+    // A directory per test (the tag) and per process, so parallel tests and repeated runs never share state.
     let dir = std::env::temp_dir().join(format!("ci-adapter-source-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // The first commit has no CI file.
     git(&dir, &["init", "-q", "-b", "main"]);
     std::fs::write(dir.join("README"), "hello\n").unwrap();
     git(&dir, &["add", "."]);
     git(&dir, &["commit", "-q", "-m", "first"]);
     let first = git(&dir, &["rev-parse", "HEAD"]);
+    // The second adds the spec (an empty job list) and a source file.
     std::fs::create_dir_all(dir.join(".radicle")).unwrap();
     std::fs::write(dir.join(".radicle/ci.yaml"), "jobs: []\n").unwrap();
     std::fs::write(dir.join("main.rs"), "fn main() {}\n").unwrap();
@@ -49,6 +52,7 @@ fn fixture(tag: &str) -> (PathBuf, String, String) {
 /// The spec is returned as written when the commit has one.
 #[test]
 fn the_spec_at_a_commit_is_read() {
+    // The fixture's second commit carries the spec.
     let (dir, _, second) = fixture("read");
     let text = read_ci_yaml(&dir.join(".git"), &second).unwrap();
     assert_eq!(text.as_deref(), Some("jobs: []\n"));
@@ -115,7 +119,9 @@ fn a_repository_id_cannot_name_another_path() {
 /// The archive is a tar of the commit's tree with the files at the top level, and holds the files of that commit only.
 #[test]
 fn the_archive_holds_the_tree_of_that_commit() {
+    // Both commits: the first has only README, the second adds the source file and the spec.
     let (dir, first, second) = fixture("tar");
+    // The file names inside the tar of a commit, listed by the system `tar`.
     let list = |commit: &str| {
         let out = archive_command(&dir.join(".git"), commit)
             .unwrap()
@@ -148,7 +154,7 @@ fn the_binary_reads_the_spec_from_storage() {
     use std::process::Stdio;
     let image = "registry.example/ci/node@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     let (dir, _, _) = fixture("bin");
-    // A spec with one job, committed on top of the fixture.
+    // A spec with one job (an image the configuration allows), committed on top of the fixture.
     std::fs::write(
         dir.join(".radicle/ci.yaml"),
         format!("jobs:\n  - name: test\n    image: {image}\n    run: [\"echo hi\"]\n    resources: small\n"),
@@ -180,9 +186,11 @@ fn the_binary_reads_the_spec_from_storage() {
         ),
     )
     .unwrap();
+    // The broker's request: a delegate's push of exactly that commit.
     let request = format!(
         r#"{{"request":"trigger","version":1,"event_type":"push","repository":{{"id":"rad:z3test","name":"demo","default_branch":"main","private":false,"delegates":["did:key:z6MkDelegate"]}},"pusher":{{"id":"did:key:z6MkDelegate"}},"after":"{commit}","branch":"main"}}"#
     );
+    // The real executable with an empty environment but the configuration path: it must find everything through the configuration.
     let mut child = Command::new(env!("CARGO_BIN_EXE_ci-adapter"))
         .arg("--print-jobs")
         .env_clear()
@@ -199,6 +207,7 @@ fn the_binary_reads_the_spec_from_storage() {
         .unwrap()
         .write_all(request.as_bytes())
         .unwrap();
+    // The binary exits 0 after answering, and `--print-jobs` puts exactly one Job (pretty JSON) on standard output.
     let out = child.wait_with_output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
