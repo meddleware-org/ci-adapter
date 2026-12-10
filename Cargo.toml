@@ -2,12 +2,14 @@
 # The crate's identity. `rust-version` is the oldest toolchain CI is expected to build with.
 [package]
 name = "ci-adapter"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
+# Not a library for crates.io: it is built and run from this repository.
+publish = false
 license = "0BSD"
 description = "Radicle CI broker adapter: classifies who asked for a run (delegate, stranger, approved stranger) and runs it as an ephemeral hardened Kubernetes Job."
 repository = "https://github.com/meddleware-org/ci-adapter"
-rust-version = "1.88"
+rust-version = "1.89"
 
 # The library holds every decision (so every decision is unit-tested); the binary only reads the broker's line and prints its answers.
 [lib]
@@ -20,14 +22,14 @@ name = "ci-adapter"
 path = "src/main.rs"
 
 [dependencies]
-# Request and spec types (derive only).
-serde = { version = "1.0.229", features = ["derive"] }
+# Request and spec types (derive only), exact versions like the rest of the fleet.
+serde = { version = "=1.0.230", features = ["derive"] }
+# `.radicle/ci.yaml` and the operator's configuration: a safe-Rust YAML parser with hard limits (no unsafe code; the previous parser, serde_yaml_ng over unsafe-libyaml, is unmaintained, RUSTSEC-2024-0449).
+serde-saphyr = { version = "=3.0.0", default-features = false, features = ["deserialize"] }
 # The broker's JSON lines and the rendered Job.
-serde_json = "1.0.154"
-# `.radicle/ci.yaml` and the operator's configuration (a maintained fork: serde_yaml is archived).
-serde_yaml_ng = "0.10.0"
+serde_json = "=1.0.157"
 # Error types with messages that never repeat the input.
-thiserror = "2.0.21"
+thiserror = "=2.0.21"
 
 [profile.release]
 # A small static binary: nothing here is performance-sensitive.

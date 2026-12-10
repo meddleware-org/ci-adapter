@@ -3,8 +3,8 @@
 //! Role: the Radicle CI broker writes one JSON line per trigger to the adapter's standard input (`radicle-ci-broker` 0.32.1, `msg::Request`). The wire
 //! names come from the broker's adapter guide (<https://radicle-ci-broker.liw.fi/adapter-impl.html>); several patch and push fields are marked unfinished
 //! there, so every field this crate does not need is optional and unknown fields are ignored: a field the broker adds later must not stop a run. The raw
-//! line is logged to standard error by the binary, and `tests/fixtures/` holds the shapes the tests use; replace them with a captured line from a real
-//! broker (W3.7 of the plan) as soon as one exists.
+//! line is never logged (it holds names and ids). `tests/fixtures/broker-push.json` and `broker-patch.json` are lines produced by the real `radicle-ci-broker` 0.32.1
+//! (`cibtool trigger --message` and a queued patch event, 2026-12-10); the shapes the tests build inline in `tests/common/mod.rs` follow them.
 //!
 //! Main exports: [`Request`], [`EventType`], [`Author`], [`Repository`], [`Patch`], [`Revision`], [`Request::parse`].
 
@@ -35,6 +35,11 @@ pub struct Author {
     pub alias: Option<String>,
 }
 
+/// The value of `private` when the request omits it: private, so the request is skipped.
+fn assume_private() -> bool {
+    true
+}
+
 /// The repository the change is in.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Repository {
@@ -47,7 +52,8 @@ pub struct Repository {
     #[serde(default)]
     pub default_branch: String,
     /// True for a private repository (never run: Radicle's transport for those is not safe, D158).
-    #[serde(default)]
+    /// A request that does not say is treated as private: the safe answer when the field is missing is to run nothing (audit F1).
+    #[serde(default = "assume_private")]
     pub private: bool,
     /// The repository's delegates: the people whose changes may run without approval.
     #[serde(default)]
@@ -115,12 +121,12 @@ pub struct Request {
 /// Why a request could not be read.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum EventError {
-    /// The line is not JSON of the expected shape (the message names the serde error, never the line).
-    #[error("the broker's line is not a trigger request: {0}")]
+    /// The line is not JSON of the expected shape (the message says which kind of fault and where, never what the line held).
+    #[error("the broker's line is not a trigger request ({0})")]
     Malformed(String),
     /// The `request` field is not `trigger`.
-    #[error("unsupported request kind '{0}'")]
-    UnsupportedKind(String),
+    #[error("the broker's request is not of the kind `trigger`")]
+    UnsupportedKind,
 }
 
 impl Request {
@@ -129,10 +135,18 @@ impl Request {
     /// # Errors
     /// [`EventError::Malformed`] when the line is not a request, [`EventError::UnsupportedKind`] when it is a request of another kind.
     pub fn parse(line: &str) -> Result<Self, EventError> {
-        let req: Request =
-            serde_json::from_str(line).map_err(|e| EventError::Malformed(e.to_string()))?;
+        // serde's own message quotes the offending value ("invalid type: string \"...\""), so only its category and position are kept.
+        let req: Request = serde_json::from_str(line).map_err(|e| {
+            let kind = match e.classify() {
+                serde_json::error::Category::Syntax => "not valid JSON",
+                serde_json::error::Category::Eof => "cut short",
+                serde_json::error::Category::Data => "a field has the wrong shape",
+                serde_json::error::Category::Io => "unreadable",
+            };
+            EventError::Malformed(format!("{kind}, line {} column {}", e.line(), e.column()))
+        })?;
         if req.request != "trigger" {
-            return Err(EventError::UnsupportedKind(req.request));
+            return Err(EventError::UnsupportedKind);
         }
         Ok(req)
     }
@@ -158,9 +172,26 @@ impl Request {
         }
     }
 
-    /// Whether the author is one of the repository's delegates.
+    /// The author of the patch's newest revision, when the broker lists revisions and names one (the revision is the commit that runs, and may be someone else's than the patch's).
+    pub fn revision_author(&self) -> Option<&Author> {
+        self.patch
+            .as_ref()
+            .and_then(|p| p.revisions.last())
+            .and_then(|r| r.author.as_ref())
+    }
+
+    /// Whether the change comes from a delegate. For a patch both the patch's author **and** the newest revision's author must be delegates: a stranger's
+    /// revision on a delegate's patch, or a delegate's revision on a stranger's patch (which may carry the stranger's commits), is not trusted without approval.
+    /// A revision the broker lists without an author is not trusted either (fail closed).
     pub fn author_is_delegate(&self) -> bool {
-        self.author()
-            .is_some_and(|a| self.repository.delegates.iter().any(|d| d == &a.id))
+        let is = |a: &Author| self.repository.delegates.iter().any(|d| d == &a.id);
+        match self.event_type {
+            EventType::Patch => {
+                let newest = self.patch.as_ref().and_then(|p| p.revisions.last());
+                self.author().is_some_and(is)
+                    && newest.is_none_or(|r| r.author.as_ref().is_some_and(is))
+            }
+            _ => self.author().is_some_and(is),
+        }
     }
 }

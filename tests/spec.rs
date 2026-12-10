@@ -84,7 +84,7 @@ fn duplicate_names_and_empty_or_oversized_files_are_refused() {
     assert!(
         RunSpec::parse(&dup, &allowed())
             .unwrap_err()
-            .contains("twice")
+            .contains("earlier job")
     );
     assert!(RunSpec::parse("jobs: []\n", &allowed()).is_err());
     assert!(RunSpec::parse("not: a spec\n", &allowed()).is_err());

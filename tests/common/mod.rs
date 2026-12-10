@@ -33,6 +33,22 @@ pub fn patch(who: &str, labels: &[&str]) -> Request {
     Request::parse(&v.to_string()).expect("a valid request")
 }
 
+/// A patch by `patch_author` whose newest revision is by `revision_author` (`None`: the broker names no author for the revision).
+pub fn patch_with_revision(
+    patch_author: &str,
+    revision_author: Option<&str>,
+    labels: &[&str],
+) -> Request {
+    let revision = match revision_author {
+        Some(a) => json!({ "id": "r2", "oid": COMMIT, "author": { "id": a } }),
+        None => json!({ "id": "r2", "oid": COMMIT }),
+    };
+    let v = json!({ "request": "trigger", "version": 1, "event_type": "patch", "repository": repo(false), "action": "updated",
+                    "patch": { "id": "p1", "author": { "id": patch_author }, "labels": labels, "after": COMMIT,
+                               "revisions": [{ "id": "r1", "oid": "1".repeat(40), "author": { "id": patch_author } }, revision] } });
+    Request::parse(&v.to_string()).expect("a valid request")
+}
+
 /// An approvals source that says the given DIDs applied every label.
 pub struct AppliedBy(pub Vec<&'static str>);
 

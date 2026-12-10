@@ -8,12 +8,15 @@
 //! 3. [`spec`]: what does the repository's `.radicle/ci.yaml` ask for, and is it allowed (images by digest, resource classes)?
 //! 4. [`job`]: what is the hardened Kubernetes `Job` that runs it?
 //! 5. [`response`]: what lines go back to the broker?
-//! 6. [`source`]: where do the repository's files come from (the node's storage, read with `git`)?
+//! 6. [`approvals`]: who applied a label (read from the patch's operation log)?
+//! 7. [`source`]: where do the repository's files come from (the node's storage, read with `git`)?
 //!
 //! Main exports: [`event::Request`], [`classify::classify`], [`spec::RunSpec`], [`job::render_job`], [`response::Response`].
 //! The rules (D159 in the workspace's decision log): code from a delegate runs in a hardened pod with no secrets; code from anyone else never runs until
 //! a delegate approves that exact commit, and then runs only in a sandboxed (VM-grade) pod with no network and no secrets; a private repository never runs.
 
+/// Who applied a label to a patch, read from the patch's operation log with `rad`.
+pub mod approvals;
 /// Who may run, and in which tier (the trust policy, D159).
 pub mod classify;
 /// The operator's configuration: namespaces, runtime class, the allow-list of images.
@@ -22,6 +25,8 @@ pub mod config;
 pub mod event;
 /// The hardened Kubernetes `Job` that carries out a run.
 pub mod job;
+/// Running `git` and `rad` with a bound on their output and their time.
+pub mod proc;
 /// The lines the adapter answers the broker with.
 pub mod response;
 /// Reading the run spec and the file tree from the node's Radicle storage.

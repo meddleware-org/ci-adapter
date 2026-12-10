@@ -224,3 +224,17 @@ fn the_binary_reads_the_spec_from_storage() {
     std::fs::remove_dir_all(dir).unwrap();
     std::fs::remove_dir_all(home).unwrap();
 }
+
+/// A spec larger than the cap is refused from its size alone, before any of it is read into memory.
+#[test]
+fn an_oversize_spec_is_refused_by_size() {
+    let (dir, _, _) = fixture("big");
+    // 200 KB of one repeated line: it compresses well, which is exactly the case the size check exists for.
+    std::fs::write(dir.join(".radicle/ci.yaml"), "# x\n".repeat(40_000)).unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-q", "-m", "big"]);
+    let commit = git(&dir, &["rev-parse", "HEAD"]);
+    let e = read_ci_yaml(&dir.join(".git"), &commit).unwrap_err();
+    assert!(e.contains("larger than"), "{e}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

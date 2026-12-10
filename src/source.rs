@@ -10,11 +10,15 @@
 //!
 //! Main exports: [`storage_path`], [`read_ci_yaml`], [`archive_command`].
 
+use crate::proc::{RunError, run_limited};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::time::Duration;
 
-/// The largest `.radicle/ci.yaml` that is read (the spec parser refuses a larger one anyway; this stops `git` output being buffered without a bound).
+/// The largest `.radicle/ci.yaml` that is read: its size is asked of `git` first and the read itself is cut off at this length.
 pub const MAX_SPEC_BYTES: usize = 64 * 1024;
+/// How long any one `git` call may take before it is killed.
+const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A commit id: 40 hexadecimal digits (SHA-1) or 64 (SHA-256).
 fn is_commit(s: &str) -> bool {
@@ -64,41 +68,55 @@ pub fn read_ci_yaml(repo: &Path, commit: &str) -> Result<Option<String>, String>
         return Err("the commit is not a 40 or 64 digit hexadecimal id".into());
     }
     let object = format!("{commit}:.radicle/ci.yaml");
-    // `cat-file -e` answers by exit status alone whether the object exists, which tells "no file" from "cannot read the repository".
-    let exists = git(repo)
-        .args(["cat-file", "-e", &object])
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| format!("cannot run git: {e}"))?;
-    if !exists.success() {
+    // `cat-file -s` prints the size of the file without reading it; it fails when there is no such file. That tells "no file" from "cannot read the repository".
+    let size = run_limited(git(repo).args(["cat-file", "-s", &object]), 32, GIT_TIMEOUT)
+        .map_err(describe)?;
+    if !size.status.success() {
         // The commit itself must exist, or the run would silently count as "no CI defined".
-        let commit_ok = git(repo)
-            .args(["cat-file", "-e", &format!("{commit}^{{commit}}")])
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|e| format!("cannot run git: {e}"))?;
-        return if commit_ok.success() {
+        let commit_ok = run_limited(
+            git(repo).args(["cat-file", "-e", &format!("{commit}^{{commit}}")]),
+            0,
+            GIT_TIMEOUT,
+        )
+        .map_err(describe)?;
+        return if commit_ok.status.success() {
             Ok(None)
         } else {
             Err("the commit is not in the repository's storage".into())
         };
     }
-    let out = git(repo)
-        .args(["show", &object])
-        .stderr(Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot run git: {e}"))?;
-    if !out.status.success() {
-        return Err("git could not read .radicle/ci.yaml".into());
-    }
-    if out.stdout.len() > MAX_SPEC_BYTES {
+    // The size is refused before a byte of the file is read: a file that compresses a thousand to one cannot fill the adapter's memory.
+    let declared: usize = String::from_utf8_lossy(&size.stdout)
+        .trim()
+        .parse()
+        .map_err(|_| "git gave no size for .radicle/ci.yaml".to_string())?;
+    if declared > MAX_SPEC_BYTES {
         return Err(format!(
             ".radicle/ci.yaml is larger than {MAX_SPEC_BYTES} bytes"
         ));
     }
+    // The read is cut off at the cap as well, in case the object changed between the two calls.
+    let out = run_limited(
+        git(repo).args(["show", &object]),
+        MAX_SPEC_BYTES,
+        GIT_TIMEOUT,
+    )
+    .map_err(describe)?;
+    if !out.status.success() {
+        return Err("git could not read .radicle/ci.yaml".into());
+    }
     String::from_utf8(out.stdout)
         .map(Some)
         .map_err(|_| ".radicle/ci.yaml is not UTF-8 text".into())
+}
+
+/// The sentence for a helper that did not give a usable answer (never the program's output).
+fn describe(e: RunError) -> String {
+    match e {
+        RunError::Spawn => "cannot run git".into(),
+        RunError::TimedOut => "git did not answer in time".into(),
+        RunError::TooLarge => ".radicle/ci.yaml is larger than the limit".into(),
+    }
 }
 
 /// The command whose standard output is the commit's file tree as a tar stream (what the job's `source` container extracts).

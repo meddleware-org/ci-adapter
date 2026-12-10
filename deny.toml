@@ -1,0 +1,38 @@
+# cargo-deny policy for ci-adapter (run in CI by rust-ci.yml; locally: `cargo deny check`). Adapted from wallet-oidc.
+
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[advisories]
+ignore = [
+]
+# RustSec advisories: vulnerable and yanked crates fail the build; unmaintained crates are reported for the whole graph so a replacement can be planned.
+yanked = "deny"
+unmaintained = "all"
+
+[licenses]
+# Permissive licences allowed in the dependency tree (the fleet's set). A crate under any other licence fails CI until it is reviewed and listed here.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+# Duplicate versions are reported, not fatal.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+# crates.io only: no git dependencies or alternative registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -5,24 +5,25 @@
 //! the broker (for review and for the tests of the manifests). Creating Jobs on a cluster, attaching the source stream and following the pods is the
 //! cluster mode (feature `cluster`, built and rehearsed in W3.7 of the plan); without it a run that would start a Job finishes as a failure that says so.
 //!
-//! Environment: `CI_ADAPTER_CONFIG` (path of the operator's YAML), `CI_ADAPTER_CI_YAML` (path of a `.radicle/ci.yaml` to use instead of reading the commit, for
-//! `--print-jobs`). Exit codes: 0 after answering the broker (a failed run is a `finished: failure` line, not an exit code); 2 for a misuse of the command line.
+//! Environment: `CI_ADAPTER_CONFIG` (path of the operator's YAML), `CI_ADAPTER_CI_YAML` (path of a `.radicle/ci.yaml` to use instead of reading the commit; honoured only
+//! with `--print-jobs`). Exit codes: 0 after answering the broker (a failed run is a `finished: failure` line, not an exit code); 2 for a misuse of the command line.
 
+use ci_adapter::approvals::RadApprovals;
 use ci_adapter::classify::{Approvals, Decision, Lane, Tier, classify};
 use ci_adapter::config::Config;
 use ci_adapter::event::Request;
 use ci_adapter::job::{JobContext, job_name, render_job};
-use ci_adapter::response::Response;
+use ci_adapter::response::{Response, printable};
 use ci_adapter::source;
 use ci_adapter::spec::RunSpec;
 use std::io::{Read, Write};
 use std::path::Path;
 
-/// The approvals source until the patch collaborative objects can be read (W3.7): no label counts, so no stranger's patch runs.
+/// The approvals source when no Radicle home is configured: no label counts, so no stranger's patch runs.
 struct NoApprovals;
 
 impl Approvals for NoApprovals {
-    /// No approvals source is wired in yet: nobody has approved anything, so every stranger's patch waits (FU-0253 builds the real one).
+    /// Nobody has approved anything, so every stranger's patch waits.
     fn label_appliers(&self, _patch_id: &str, _label: &str) -> Vec<String> {
         Vec::new()
     }
@@ -30,14 +31,14 @@ impl Approvals for NoApprovals {
 
 /// Answer the broker with a skipped run: a `triggered` line and a `finished: failure` line, the reason on standard error (and so in the broker's log).
 fn answer_skip(out: &mut impl Write, reason: &str) {
-    eprintln!("ci-adapter: not run: {reason}");
+    eprintln!("ci-adapter: not run: {}", printable(reason));
     let _ = out.write_all(Response::triggered("skipped", None).to_line().as_bytes());
     let _ = out.write_all(Response::finished(false).to_line().as_bytes());
 }
 
 /// Answer the broker with a run that needs no job: `triggered`, then `finished` as `ok` says, the note on standard error.
 fn answer_done(out: &mut impl Write, ok: bool, note: &str) {
-    eprintln!("ci-adapter: {note}");
+    eprintln!("ci-adapter: {}", printable(note));
     let _ = out.write_all(Response::triggered("none", None).to_line().as_bytes());
     let _ = out.write_all(Response::finished(ok).to_line().as_bytes());
 }
@@ -59,7 +60,8 @@ fn main() {
     };
     // The broker sends exactly one line; reading to the end also covers a broker that forgets the newline.
     let mut line = String::new();
-    let _ = std::io::stdin().read_to_string(&mut line);
+    // One request is a few kilobytes; a megabyte is a bound no real request reaches.
+    let _ = std::io::stdin().take(1 << 20).read_to_string(&mut line);
     let mut out = std::io::stdout();
     // Without a readable, valid configuration there is no allow-list, so nothing may run: answer with a failure, never a crash.
     let config_path = std::env::var("CI_ADAPTER_CONFIG").unwrap_or_default();
@@ -76,7 +78,17 @@ fn main() {
         Err(e) => return answer_skip(&mut out, &e.to_string()),
     };
     // The trust policy (D159) decides before anything else is read or rendered.
-    let (tier, lane, commit) = match classify(&request, &NoApprovals) {
+    // The approvals source: the node's patch operation log when a Radicle home is configured, otherwise nobody approves anything.
+    let rad_approvals = config.radicle_home.as_ref().map(|home| RadApprovals {
+        rad: config.rad_path.clone().into(),
+        home: home.into(),
+        rid: request.repository.id.clone(),
+    });
+    let approvals: &dyn Approvals = match &rad_approvals {
+        Some(a) => a,
+        None => &NoApprovals,
+    };
+    let (tier, lane, commit) = match classify(&request, approvals) {
         Decision::Run { tier, lane, commit } => (tier, lane, commit),
         Decision::Skip(reason) => return answer_skip(&mut out, &reason),
     };
@@ -88,10 +100,13 @@ fn main() {
         );
     }
     // The run spec comes from the repository, which is the untrusted part: it is parsed only after the decision, and only against the allow-list.
-    let spec_text = match std::env::var("CI_ADAPTER_CI_YAML")
-        .ok()
-        .map(std::fs::read_to_string)
-    {
+    // The override is a review aid: it is honoured only with `--print-jobs`, never in a run the broker started (audit F7).
+    let override_spec = if print_jobs {
+        std::env::var("CI_ADAPTER_CI_YAML").ok()
+    } else {
+        None
+    };
+    let spec_text = match override_spec.map(std::fs::read_to_string) {
         // A file named in the environment stands in for the commit's (for `--print-jobs` and the tests).
         Some(Ok(t)) => t,
         _ => match &config.radicle_home {

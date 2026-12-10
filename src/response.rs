@@ -58,3 +58,11 @@ impl Response {
         s
     }
 }
+
+/// A reason made safe to write to the log: control characters (escape sequences, newlines that would forge a log line) become `?` and the text is cut at 300 characters.
+pub fn printable(s: &str) -> String {
+    s.chars()
+        .take(300)
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
+}

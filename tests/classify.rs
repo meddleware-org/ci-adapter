@@ -117,6 +117,15 @@ fn a_private_repository_never_runs_even_for_a_delegate() {
     )));
 }
 
+/// A request that does not say whether the repository is private is treated as private, never run (fail closed).
+#[test]
+fn a_request_that_omits_private_is_treated_as_private() {
+    let line = r#"{"request":"trigger","version":1,"event_type":"push","repository":{"id":"rad:z3test","delegates":["did:key:z6MkDelegate"]},"pusher":{"id":"did:key:z6MkDelegate"},"after":"0123456789abcdef0123456789abcdef01234567","branch":"main"}"#;
+    let req = ci_adapter::event::Request::parse(line).unwrap();
+    assert!(req.repository.private);
+    assert!(is_skip(&classify(&req, &AppliedBy(vec![DELEGATE]))));
+}
+
 /// An event type the adapter does not know is refused, not guessed at.
 #[test]
 fn an_unknown_event_type_never_runs() {
@@ -150,4 +159,46 @@ fn the_pushers_alias_is_never_trusted() {
     );
     let req = ci_adapter::event::Request::parse(&line).unwrap();
     assert!(is_skip(&classify(&req, &AppliedBy(vec![]))));
+}
+
+/// Audit F2(a): a stranger's revision on a delegate's patch is judged by the revision's author, so it does not run trusted.
+#[test]
+fn a_strangers_revision_on_a_delegates_patch_is_not_trusted() {
+    let req = patch_with_revision(DELEGATE, Some(STRANGER), &[]);
+    assert!(is_skip(&classify(&req, &AppliedBy(vec![]))));
+}
+
+/// A delegate's revision on a stranger's patch may carry the stranger's commits, so it too needs an approval; it is not trusted for being the delegate's.
+#[test]
+fn a_delegates_revision_on_a_strangers_patch_is_not_trusted() {
+    let req = patch_with_revision(STRANGER, Some(DELEGATE), &[]);
+    assert!(is_skip(&classify(&req, &AppliedBy(vec![]))));
+}
+
+/// A revision the broker lists without an author is not trusted (fail closed), even on a delegate's patch.
+#[test]
+fn a_revision_without_an_author_is_not_trusted() {
+    let req = patch_with_revision(DELEGATE, None, &[]);
+    assert!(is_skip(&classify(&req, &AppliedBy(vec![]))));
+}
+
+/// A delegate's patch with a delegate's revision runs trusted (the case the tests above must not break).
+#[test]
+fn a_delegates_patch_and_revision_run_trusted() {
+    let req = patch_with_revision(DELEGATE, Some(DELEGATE), &[]);
+    assert_eq!(
+        classify(&req, &AppliedBy(vec![])),
+        run(Tier::Trusted, Lane::Ci)
+    );
+}
+
+/// A stranger's revision on a delegate's patch runs sandboxed once a delegate approved exactly that commit.
+#[test]
+fn a_strangers_revision_runs_sandboxed_with_an_approval() {
+    let label = approval_label(COMMIT);
+    let req = patch_with_revision(DELEGATE, Some(STRANGER), &[&label]);
+    assert_eq!(
+        classify(&req, &AppliedBy(vec![DELEGATE])),
+        run(Tier::Sandboxed, Lane::Ci)
+    );
 }

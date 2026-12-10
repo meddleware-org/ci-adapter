@@ -1,0 +1,60 @@
+commit   0b53b2fe7689f7e1368ba08102507230b0128d3c
+resource 914194074c6d4077e08cdb1c7deb57f3b3651235
+parent   59344503ef389b1d3bdc8076fa724cd7e65a220e
+author   z6MkebTJZHba6qEtRZDYWpPmQ1z7Pj5oPeVw9KKLLeYbKUQs
+date     Thu, 10 Dec 2026 18:28:51 +0000
+
+    {
+      "type": "label",
+      "labels": [
+        "ci-approved:ddc2204"
+      ]
+    }
+
+commit   59344503ef389b1d3bdc8076fa724cd7e65a220e
+resource 914194074c6d4077e08cdb1c7deb57f3b3651235
+parent   dd806e257a43b4da7f332e5858031961e04b58c2
+author   z6MkebTJZHba6qEtRZDYWpPmQ1z7Pj5oPeVw9KKLLeYbKUQs
+date     Thu, 10 Dec 2026 18:25:46 +0000
+
+    {
+      "type": "label",
+      "labels": [
+        "ci-approved:abc",
+        "ci-approved:ddc2204"
+      ]
+    }
+
+commit   dd806e257a43b4da7f332e5858031961e04b58c2
+resource 914194074c6d4077e08cdb1c7deb57f3b3651235
+parent   a2ccb1152fc805d968086107704be376a13d65f0
+author   z6MkebTJZHba6qEtRZDYWpPmQ1z7Pj5oPeVw9KKLLeYbKUQs
+date     Thu, 10 Dec 2026 18:25:38 +0000
+
+    {
+      "type": "label",
+      "labels": [
+        "ci-approved:abc"
+      ]
+    }
+
+commit   a2ccb1152fc805d968086107704be376a13d65f0
+resource 914194074c6d4077e08cdb1c7deb57f3b3651235
+rel      b7d9214a8e2b270fb12ffad150774350dbc82e3c
+rel      ddc2204b3bee850e7ca5e87a05193eb2184b4aab
+author   z6MkebTJZHba6qEtRZDYWpPmQ1z7Pj5oPeVw9KKLLeYbKUQs
+date     Thu, 10 Dec 2026 18:25:38 +0000
+
+    {
+      "type": "revision",
+      "description": "",
+      "base": "b7d9214a8e2b270fb12ffad150774350dbc82e3c",
+      "oid": "ddc2204b3bee850e7ca5e87a05193eb2184b4aab"
+    }
+
+    {
+      "type": "edit",
+      "title": "change",
+      "target": "delegates"
+    }
+

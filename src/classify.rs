@@ -67,7 +67,7 @@ pub fn classify(req: &Request, approvals: &dyn Approvals) -> Decision {
     if req.repository.private {
         return Decision::Skip("private repositories are not run".into());
     }
-    let (Some(author), Some(commit)) = (req.author(), req.commit()) else {
+    let (Some(_author), Some(commit)) = (req.author(), req.commit()) else {
         return Decision::Skip("the event names no author or no commit".into());
     };
     if commit.len() < 7 || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -86,10 +86,9 @@ pub fn classify(req: &Request, approvals: &dyn Approvals) -> Decision {
             lane: Lane::Release,
             commit: commit.to_string(),
         },
-        EventType::Push | EventType::Tag => Decision::Skip(format!(
-            "{} is not a delegate: pushes and tags by others never run",
-            author.id
-        )),
+        EventType::Push | EventType::Tag => Decision::Skip(
+            "the author is not a delegate: pushes and tags by others never run".into(),
+        ),
         EventType::Patch if delegate => Decision::Run {
             tier: Tier::Trusted,
             lane: Lane::Ci,

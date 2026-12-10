@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-10
+
+Audit fixes (F1 to F7, F9, F10 of `docs/audit/ci-adapter-audit.md`) and the approvals source.
+
+### Added
+- `approvals`: who applied a label, read from the patch's operation log with `rad cob log` (format verified against `rad` 1.10.3 and kept as a real fixture). A label belongs to the author of the operation that added it; a later operation that leaves it out removes it; a merged history, an unreadable log or a failing `rad` approves nothing. Configuration keys `radicle_home` (also enables reading the spec from the commit) and `rad_path`.
+- `proc`: every `git` and `rad` call runs under a deadline and an output limit.
+- `.radicle/ci.yaml` format version 1 (`version:` key, default 1; another version is refused) and a specification in the README; unknown keys are refused.
+- Fixtures of the real broker's push and patch request lines (`cibtool trigger --message`), with tests.
+- `deny.toml` and a `cargo deny` CI job; an MSRV job (1.89); CI builds with a pinned toolchain.
+
+### Changed
+- A patch runs trusted only when both the patch's author and its newest revision's author are delegates; a revision without an author is not trusted (F2).
+- The YAML parser is `serde-saphyr` (safe Rust, maintained) with hard limits: depth, nodes, no anchors or aliases (F4, F5). `serde_yaml_ng` is gone.
+- The size of `.radicle/ci.yaml` is asked of `git` before it is read, and the read is cut off at the limit (F3).
+- Error messages name the rule and a position, never a value from the input; reasons are cleaned of control characters before they are logged (F6).
+- `CI_ADAPTER_CI_YAML` is honoured only with `--print-jobs` (F7).
+- Exact dependency pins; `publish = false`; `rust-version` 1.89; `serde` 1.0.230 and `serde_json` 1.0.157 (the earlier pins were yanked or had advisories).
+- The unused `info_base_url` key is removed (F10).
+
+### Fixed
+- A request that omits `repository.private` is treated as private and skipped (it was read as public): fail closed (audit F1).
+
 ## [0.0.2] - 2026-12-10
 
 ### Added

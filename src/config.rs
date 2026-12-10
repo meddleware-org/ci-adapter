@@ -24,9 +24,14 @@ pub struct Config {
     /// The Radicle home (`RAD_HOME`) whose `storage/` holds the repositories; needed to read `.radicle/ci.yaml` and to archive the commit.
     #[serde(default)]
     pub radicle_home: Option<String>,
-    /// The base URL of the report pages (`https://source.meddleware.dev/ci`), for the broker's link.
-    #[serde(default)]
-    pub info_base_url: Option<String>,
+    /// The `rad` program that reads patch operation logs (default `rad` on `PATH`); used only when `radicle_home` is set.
+    #[serde(default = "default_rad")]
+    pub rad_path: String,
+}
+
+/// The `rad` program when the configuration does not name one.
+fn default_rad() -> String {
+    "rad".into()
 }
 
 /// The namespace for a delegate's jobs unless the operator names another (ADR-0017).
@@ -48,12 +53,12 @@ impl Config {
     /// # Errors
     /// A message naming the problem (never the file's contents).
     pub fn from_yaml(text: &str) -> Result<Self, String> {
-        let cfg: Config = serde_yaml_ng::from_str(text)
-            .map_err(|e| format!("the adapter configuration is not valid: {e}"))?;
-        for image in &cfg.allowed_images {
+        let cfg: Config = crate::spec::from_yaml(text, "the adapter configuration")?;
+        for (n, image) in cfg.allowed_images.iter().enumerate() {
             if !crate::spec::is_digest_pinned(image) {
                 return Err(format!(
-                    "allowed image '{image}' is not pinned by sha256 digest"
+                    "allowed image {} is not pinned by sha256 digest",
+                    n + 1
                 ));
             }
         }
