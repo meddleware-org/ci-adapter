@@ -21,6 +21,9 @@ pub struct Config {
     pub sandbox_runtime_class: String,
     /// Images a job may use, each `registry/path@sha256:<64 hex>`. A job naming anything else is refused.
     pub allowed_images: Vec<String>,
+    /// The Radicle home (`RAD_HOME`) whose `storage/` holds the repositories; needed to read `.radicle/ci.yaml` and to archive the commit.
+    #[serde(default)]
+    pub radicle_home: Option<String>,
     /// The base URL of the report pages (`https://source.meddleware.dev/ci`), for the broker's link.
     #[serde(default)]
     pub info_base_url: Option<String>,

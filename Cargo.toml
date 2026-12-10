@@ -2,7 +2,7 @@
 # The crate's identity. `rust-version` is the oldest toolchain CI is expected to build with.
 [package]
 name = "ci-adapter"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 license = "0BSD"
 description = "Radicle CI broker adapter: classifies who asked for a run (delegate, stranger, approved stranger) and runs it as an ephemeral hardened Kubernetes Job."

@@ -1,7 +1,7 @@
 //! The adapter binary: the broker starts it once per trigger.
 //!
 //! Role: read the broker's one line from standard input, decide (classify, read `.radicle/ci.yaml`, render the Jobs) and answer with `triggered` and
-//! `finished` lines on standard output; everything else goes to standard error. With `--print-jobs` it prints the Jobs it would create instead of answering
+//! `finished` lines on standard output (the spec is read from the node's storage when the configuration names `radicle_home`); everything else goes to standard error. With `--print-jobs` it prints the Jobs it would create instead of answering
 //! the broker (for review and for the tests of the manifests). Creating Jobs on a cluster, attaching the source stream and following the pods is the
 //! cluster mode (feature `cluster`, built and rehearsed in W3.7 of the plan); without it a run that would start a Job finishes as a failure that says so.
 //!
@@ -13,8 +13,10 @@ use ci_adapter::config::Config;
 use ci_adapter::event::Request;
 use ci_adapter::job::{JobContext, job_name, render_job};
 use ci_adapter::response::Response;
+use ci_adapter::source;
 use ci_adapter::spec::RunSpec;
 use std::io::{Read, Write};
+use std::path::Path;
 
 /// The approvals source until the patch collaborative objects can be read (W3.7): no label counts, so no stranger's patch runs.
 struct NoApprovals;
@@ -31,6 +33,13 @@ fn answer_skip(out: &mut impl Write, reason: &str) {
     eprintln!("ci-adapter: not run: {reason}");
     let _ = out.write_all(Response::triggered("skipped", None).to_line().as_bytes());
     let _ = out.write_all(Response::finished(false).to_line().as_bytes());
+}
+
+/// Answer the broker with a run that needs no job: `triggered`, then `finished` as `ok` says, the note on standard error.
+fn answer_done(out: &mut impl Write, ok: bool, note: &str) {
+    eprintln!("ci-adapter: {note}");
+    let _ = out.write_all(Response::triggered("none", None).to_line().as_bytes());
+    let _ = out.write_all(Response::finished(ok).to_line().as_bytes());
 }
 
 /// Read one request, decide, and answer the broker; nothing but responses ever reaches standard output.
@@ -82,13 +91,31 @@ fn main() {
         .ok()
         .map(std::fs::read_to_string)
     {
+        // A file named in the environment stands in for the commit's (for `--print-jobs` and the tests).
         Some(Ok(t)) => t,
-        _ => {
-            return answer_skip(
-                &mut out,
-                "reading .radicle/ci.yaml from the commit is part of the cluster mode (W3.7)",
-            );
-        }
+        _ => match &config.radicle_home {
+            // The normal path: read `.radicle/ci.yaml` at the commit from the node's storage.
+            Some(home) => match source::storage_path(Path::new(home), &request.repository.id)
+                .and_then(|repo| source::read_ci_yaml(&repo, &commit))
+            {
+                Ok(Some(t)) => t,
+                // The commit defines no CI: nothing to run is a success, not a failure.
+                Ok(None) => {
+                    return answer_done(
+                        &mut out,
+                        true,
+                        "no .radicle/ci.yaml at this commit: nothing to run",
+                    );
+                }
+                Err(e) => return answer_skip(&mut out, &e),
+            },
+            None => {
+                return answer_skip(
+                    &mut out,
+                    "radicle_home is not set in the adapter configuration, so .radicle/ci.yaml cannot be read",
+                );
+            }
+        },
     };
     // Parsing refuses an image outside the allow-list, a tag in place of a digest, hostile names and oversized files before any Job exists.
     // (`return answer_skip(..)` below is the one way out of every refusal, so the broker always gets its two lines.)

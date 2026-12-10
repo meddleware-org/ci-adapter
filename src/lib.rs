@@ -8,6 +8,7 @@
 //! 3. [`spec`]: what does the repository's `.radicle/ci.yaml` ask for, and is it allowed (images by digest, resource classes)?
 //! 4. [`job`]: what is the hardened Kubernetes `Job` that runs it?
 //! 5. [`response`]: what lines go back to the broker?
+//! 6. [`source`]: where do the repository's files come from (the node's storage, read with `git`)?
 //!
 //! Main exports: [`event::Request`], [`classify::classify`], [`spec::RunSpec`], [`job::render_job`], [`response::Response`].
 //! The rules (D159 in the workspace's decision log): code from a delegate runs in a hardened pod with no secrets; code from anyone else never runs until
@@ -24,4 +25,6 @@ pub mod job;
 /// The lines the adapter answers the broker with.
 pub mod response;
 /// The repository's `.radicle/ci.yaml`: what to run, checked against the allow-list.
+/// Reading the run spec and the file tree from the node's Radicle storage.
+pub mod source;
 pub mod spec;

@@ -33,6 +33,6 @@ cargo +stable fmt --check && cargo +stable clippy --all-targets -- -D warnings &
 
 ## Status
 
-0.0.x: the policy, the parser, the Job renderer and the broker protocol are built and tested (42 tests). **Not built yet:** the cluster mode (create the Jobs through the Kubernetes API, stream
+0.0.x: the policy, the parser, the Job renderer and the broker protocol are built and tested (49 tests), and so is reading `.radicle/ci.yaml` and the tar of the commit from the node's Radicle storage (`source`, configured with `radicle_home`). **Not built yet:** the cluster mode (create the Jobs through the Kubernetes API, stream
 `git archive` into the source container, follow the pods, copy logs) and the approvals source (read who applied a label from the patch's collaborative object). Until then a run that would start a Job
 finishes as a failure that says so. Licence: 0BSD.
