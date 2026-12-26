@@ -217,7 +217,7 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 
 | # | Invariant | Enforced / asserted at | Proven by | Status |
 | --- | --- | --- | --- | --- |
-| I1 | A private repository never runs | `classify.rs:67`, `event.rs:49-51` | `tests/classify.rs:111` (explicit flag) | GAP (missing flag: F1) |
+| I1 | A private repository never runs | `classify.rs`, `event.rs` (`assume_private`) | `tests/classify.rs` (explicit and missing flag) | HOLDS (F1 resolved) |
 | I2 | A stranger's push or tag never runs | `classify.rs:84-92` | `a_strangers_push_and_tag_never_run` | HOLDS |
 | I3 | A stranger's patch runs only with a delegate's label on that exact commit, in the sandbox tier | `classify.rs:95-120` | classify tests (stub approvals) | HOLDS (policy; the source and the revision-author rule: F2) |
 | I4 | Who applied a label is read from the patch object | `main.rs:22-30` (a stub that answers nobody) | none | GAP (not built: F2, F11) |
@@ -226,9 +226,9 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 | I7 | The sandbox tier has its own namespace, runtime class and no network | `job.rs:52-60,119` | `the_sandbox_has_its_namespace…` | HOLDS (effect depends on manifests not applied: F11) |
 | I8 | The repository id and the commit are validated before they reach a path or a command | `source.rs:20-37,62-66,108-110` | `tests/source.rs` | HOLDS |
 | I9 | Standard output carries only broker responses | `main.rs:32-44` | `nothing_but_responses_ever_reach_standard_output` | HOLDS |
-| I10 | Errors never echo input | none | none | GAP (F6) |
-| I11 | Inputs are bounded in size, memory and time | `source.rs:17,94` | `tests/spec.rs` (size, count) | GAP (F3, F4) |
-| I12 | The spec of a run is the commit's, never another file | `main.rs:91-96` | none | GAP (F7) |
+| I10 | Errors never echo input | `printable` and fixed messages | `tests/hardening.rs`, `tests/event.rs` | HOLDS (F6 resolved) |
+| I11 | Inputs are bounded in size, memory and time | `source.rs`, `spec.rs` | `tests/spec.rs` (size, count), `tests/source.rs` (size before reading), `tests/hardening.rs` (nesting) | HOLDS (F3, F4 resolved) |
+| I12 | The spec of a run is the commit's, never another file | `main.rs` | `the_spec_override_works_only_with_print_jobs` | HOLDS (F7 resolved) |
 | I13 | A Job's name identifies its run | `job.rs:41-45` | `names_are_dns_safe_and_short` | GAP (F8; cluster mode not built) |
 | I14 | A delegate's tag is verified before a release job is started | none | none | GAP (release lane not built: F11, FU-0255) |
 
@@ -300,12 +300,12 @@ Counts (2026-12-10, fresh run): **49 tests pass** (binary 5, classify 14, event 
 ### pre-localnet
 - [x] builds, tests, lints green — 49 tests, clippy, fmt run clean
 - [x] no secrets in source — none exist
-- [ ] `cargo deny` advisories green, MSRV job — F5, F9
-- [ ] no panics or unbounded work on attacker-reachable input — F3, F4 (the one indexing, `job.rs:87`, is guarded by `Config::from_yaml`)
+- [x] `cargo deny` advisories green, MSRV job — F5, F9 (both in `rust-ci.yml`, green on `main`)
+- [x] no panics or unbounded work on attacker-reachable input — F3, F4 (size checked before reading, `tests/source.rs`; nesting bounded, `tests/hardening.rs`)
 
 ### pre-testnet (the pilot on the rebuilt node)
-- [x] `SECURITY.md` present — present, incomplete (F10)
-- [ ] a private repository never runs, whatever the message omits — F1
+- [x] `SECURITY.md` present — completed with F10
+- [x] a private repository never runs, whatever the message omits — F1 (`assume_private` in `event.rs`; `a_request_that_omits_private_is_treated_as_private`)
 - [ ] the real broker line captured and the tests use it — FU-0253
 - [ ] approvals read from the patch object; revision-author and label-removal cases tested — F2, FU-0253
 - [ ] cluster mode built behind a fake-runner trait with tests; jobs ordered; unique job names — F8, F11, FU-0253
@@ -360,3 +360,7 @@ Counts (2026-12-10, fresh run): **49 tests pass** (binary 5, classify 14, event 
 
 - [x] Section A statuses match the findings (I1, I4, I10 to I14 GAP beside OPEN or DEFERRED F1, F2, F6, F3, F4, F7, F8, F11). [x] The `**Template:**` line cites the base and every triggered lens at the registry date.
 - [x] The four-part closing is in order and the open questions stay open. [x] Section D boxes match the findings they cite. [x] The executive summary matches the dispositions. [x] Counts come from commands run; the rest is marked not run.
+
+## Record check 2026-12-26 (no new pass)
+
+The tables brought in line with findings resolved earlier, each checked in the code and in CI: F1, F3 to F7, F9, F10: the three readiness gates that waited on them are ticked and invariants I1, I10, I11 and I12 read HOLDS.
